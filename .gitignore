@@ -1,0 +1,43 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Environments
+.env
+.env.*
+.venv/
+env/
+venv/
+ENV/
+
+# Chrome / Selenium / undetected-chromedriver user data & cache
+webdriver_profile*/
+**/webdriver_profile*/
+*webdriver_profile*
+chromedriver.exe
+chromedriver
+*.log
+
+# Sensitive credentials & session tokens
+spotify_auth.json
+yt_headers.json
+.sesskey
+oauth.json
+browser.json
+cookies.txt
+*.cookie
+
+# Jupyter Notebook & test scratchpads
+.ipynb_checkpoints/
+*.ipynb
+test.*
+
+# IDEs and OS files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+.DS_Store
+Thumbs.db
