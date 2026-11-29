@@ -1,4 +1,8 @@
+import os
+import re
 import json
+import shutil
+import subprocess
 import requests
 import urllib
 import time
@@ -8,7 +12,57 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
-from selenium.webdriver.common.desired_capabilities import DesiredCapabilities
+
+_CHROMIUM_NAMES = [
+    "brave-browser", "brave",
+    "chromium", "chromium-browser",
+    "google-chrome", "google-chrome-stable",
+    "microsoft-edge", "microsoft-edge-stable",
+    "vivaldi", "vivaldi-stable",
+    "opera",
+]
+
+_CHROMIUM_PATHS = [
+    "/usr/bin/brave-browser",
+    "/opt/brave.com/brave/brave",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/microsoft-edge",
+    "/usr/bin/vivaldi",
+    "/usr/bin/opera",
+]
+
+
+def _is_exec(p):
+    return bool(p) and os.path.isfile(p) and os.access(p, os.X_OK)
+
+
+def find_chromium_browser():
+    """Devuelve la ruta de un navegador basado en Chromium instalado."""
+    env_path = os.environ.get("CHROME_BIN")
+    if _is_exec(env_path):
+        return env_path
+    for name in _CHROMIUM_NAMES:
+        p = shutil.which(name)
+        if _is_exec(p):
+            return p
+    for p in _CHROMIUM_PATHS:
+        if _is_exec(p):
+            return p
+    return None
+
+
+def _chromium_major(browser_path):
+    """Devuelve la versión mayor del navegador (p. ej. 155), o None si no se puede leer."""
+    try:
+        out = subprocess.run([browser_path, "--version"], capture_output=True, text=True, timeout=10).stdout
+        m = re.search(r"(\d+)\.", out)
+        return int(m.group(1)) if m else None
+    except Exception:
+        return None
+
 
 class SetupManager:
 
@@ -22,10 +76,21 @@ class SetupManager:
     
     def __init__(self):
         if not self._webdriver_running:
-            d = DesiredCapabilities.CHROME
-            d['goog:loggingPrefs'] = { 'performance':'ALL' } # this took way too long
             pwd = path.dirname(__file__)
-            self.driver = uc.Chrome(user_data_dir= f"{pwd}{path.sep}webdriver_profile2",desired_capabilities=d)
+            browser_path = find_chromium_browser()
+            major = _chromium_major(browser_path) if browser_path else None
+            print(f"[INFO] Usando navegador: {browser_path or 'predeterminado de undetected-chromedriver'}")
+
+            options = uc.ChromeOptions()
+            if browser_path:
+                options.binary_location = browser_path
+            options.set_capability('goog:loggingPrefs', {'performance': 'ALL'})  # this took way too long
+
+            self.driver = uc.Chrome(
+                options=options,
+                user_data_dir=f"{pwd}{path.sep}webdriver_profile2",
+                version_main=major,
+            )
             self._webdriver_running = True
 
             self.spotify_cookies = None
@@ -155,7 +220,7 @@ class SetupManager:
             )
             library_button = self.driver.find_element(By.CSS_SELECTOR,'[aria-label="Open Your Library"]')
             library_button.click()
-        except TimeoutException or NoSuchElementException:
+        except (TimeoutException, NoSuchElementException):
             try:
                 collapse_button = self.driver.find_element(By.CSS_SELECTOR, '[aria-label="Collapse Your Library"]')
                 collapse_button.click()
@@ -357,7 +422,7 @@ class SetupManager:
             try:
                 self.driver.find_element(By.CSS_SELECTOR, '.sign-in-link')
             except:
-                raise "Network Error"
+                raise Exception("Network Error")
         if not logged_in:
             user_confirm = False
             requests.get("http://localhost:5001/update_login?status=false&type=ytm")
